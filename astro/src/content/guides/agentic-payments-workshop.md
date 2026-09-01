@@ -251,6 +251,8 @@ Normally, buying AI inference means an account, a credit card on file, an API ke
 
 **The tradeoff, stated honestly, because it is the actual lesson.** While your sats sit as ecash, the mint is holding them. Blind signatures mean the mint cannot link your tokens to you, but it is still custody. You have traded a provider who knows who you are for a mint that does not. That is a real improvement and it is not the same thing as self-custody. Say both halves.
 
+**Before anything else: do not use the base URL in the project's own documentation.** Routstr's README and docs print `https://api.routstr.com/v1`. That host returns 404 and has done for months, re-confirmed 2026-08-31. Routstr is a marketplace of independently operated provider nodes, so you point at a real node. Every command below uses one that is live today. Check any node before you depend on it with `curl -s <node>/v1/info`, and expect to swap nodes occasionally: this is pre-v1 software, funded by OpenSats in May 2026 specifically to get it to a v1.
+
 ### Check what you are buying first
 
 The model list is public and needs no token at all:
@@ -260,6 +262,8 @@ curl -s https://routstr.otrta.me/v1/models
 ```
 
 Verified 2026-08-31: HTTP 200, 429 models. Each entry carries a normal OpenAI-style block plus a `sats_pricing` object with per-token rates denominated in sats. For the model used below, `deepseek-v4-flash`, completion tokens price at roughly 0.000155 sats each, so a 1000 token answer costs about 0.155 sats. That is the same number we measured live, which is a useful thing to know: you can price a call before you make it.
+
+**Check the price, not the reputation.** The spread between models is enormous and it does not track how well known they are. On the same node on the same day, a 150 token question with a 1000 token answer prices at about 0.17 sats on one model and about 14.8 sats on another. That is roughly 88 times the cost for one question. In a room of forty agents each asking one question, that is the difference between a rounding error and a real bill.
 
 Run this before a workshop. Model availability moves, and a name that worked last month may not be on the list today.
 
@@ -308,6 +312,8 @@ curl -s https://mint.cubabitcoin.org/v1/info
 
 Verified 2026-08-31, that returns `"version": "Nutshell/0.20.3"`, the exact implementation and release the pinned wallet is. Matching those two strings is the check. Run it against any mint before a room depends on it, and prefer one that reports the same implementation family as your wallet.
 
+There is a second constraint people miss: the inference node only accepts ecash from mints it has chosen to trust, and each node publishes its own list at `/v1/info`. Your mint has to satisfy both tests, matching your wallet's implementation and appearing on your node's accepted list. Checked across four live Routstr nodes on 2026-08-31, the mint above was the only one accepted by all of them, which is why it is the one used here.
+
 Ecash proofs live at `~/.cashu/wallet/wallet.sqlite3`. **The token is the money.** Anybody who sees a `cashu...` string can spend it before you do. Never print one to a terminal somebody can see, never put one in a chat message, never commit one. This is not theoretical: a public Cashu token is cash on a park bench.
 
 ### Station 4: buy an answer
@@ -341,11 +347,13 @@ The API is OpenAI-compatible, so anything that already speaks `/v1/chat/completi
 ### Station 5: get the change back
 
 ```bash
-curl -s -X POST https://routstr.otrta.me/v1/wallet/refund \
+curl -s -X POST https://routstr.otrta.me/v1/balance/refund \
   -H "Authorization: Bearer <your-cashu-token>"
 ```
 
 The provider opened a tab against your token when you first used it. The refund endpoint hands back the unspent balance. **Always call it.** Unspent ecash sitting on somebody else's server is money you have lent them for free.
+
+Older material, including some of ours, calls this `/v1/wallet/refund`. That path still works, because the node registers `/v1/wallet` as a hidden alias of `/v1/balance`, but it is deprecated and absent from the published API schema. Write `/v1/balance/refund`.
 
 **Log hygiene for anything automated:** filter `cashu` and `sk-` strings out of every log line before it is written. The provider derives its tab handle from a hash of your token, and both of those strings are spendable or identifying.
 
@@ -432,7 +440,15 @@ uvx --python 3.12 --from cashu==0.20.3 --with "marshmallow<4" \
 
 **Cause:** `max_tokens` too low for a reasoning model. The budget went on thinking.
 
-**Fix:** raise `max_tokens` to 1000 or more. On a fast model that still costs well under one sat, so there is no reason to be stingy.
+**Fix:** raise `max_tokens` to 1000 or more. On a fast model that still costs well under one sat, so there is no reason to be stingy. Note that you are billed for reasoning tokens you never see in the response, which is why the cost can look disproportionate to the visible output.
+
+### A 401 where you expected a 402
+
+**Symptom:** the request is rejected with 401 and a message about API key format, not the 402 Payment Required you might expect from something built on paying per request.
+
+**Cause:** the node returns 401 when the credential is malformed or missing, and reserves 402 for a well-formed token that does not hold enough money. A 401 usually means the token string is wrong, not that you are short of funds.
+
+**Fix:** check the token actually starts with `cashuB`, that it was not truncated by a shell or a log filter, and that it has not already been spent. Some nodes also accept an `X-Cashu` header carrying the same token if the `Authorization` header is being rewritten by something in the path.
 
 ### A BOLT12 payment says failed
 
