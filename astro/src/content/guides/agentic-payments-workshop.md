@@ -385,7 +385,7 @@ Two things worth knowing before you build a room around it, because both cost us
 
 The workshop version of this compresses into thirty minutes on a projector. The version somebody takes home and actually keeps running is a ladder, and each rung stands alone.
 
-**`github.com/FreedomLabNYC/sovereign-agent-stack`**
+**`github.com/TheBitcoinBreakdown-95/sovereign-agent-stack`**
 
 The rungs go roughly: run your own model, hold your own keys, pay for your own compute, run your own node. You do not have to climb all of it, and the honest advice is that most people should pick one rung and finish it rather than half-build four.
 
