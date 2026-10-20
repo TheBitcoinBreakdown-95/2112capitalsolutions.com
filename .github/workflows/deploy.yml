@@ -27,6 +27,11 @@ jobs:
         run: npm run build
         working-directory: ./astro
 
+      - name: Legal check (warn only)
+        continue-on-error: true
+        shell: bash
+        run: python3 --version && python3 .github/legal/legal_check.py --site astro/dist | tee -a "$GITHUB_STEP_SUMMARY"
+
       - name: Deploy via FTP
         uses: SamKirkland/FTP-Deploy-Action@v4.3.5
         with:
